@@ -2,7 +2,7 @@
 
 Mohamed-Amine YAHYAOUI
 
-## II. Prise en main
+## II Prise en main
 
 ### Question 1
 
@@ -40,7 +40,7 @@ La clé de partition est username, et la clé primaire est aussi username.
 C'est la même colonne car la table n'a pas de clé de clustering : chaque tiroir contient un seul compte.
 Le pseudo suffit donc pour trouver les nœuds et pour désigner la ligne.
 
-## III. Les surprises de CQL
+## III Les surprises de CQL
 
 ### Question 4
 
@@ -101,3 +101,47 @@ Car la règle est que Cassandra refuse une requête si le WHERE ne donne pas la 
 Avec des milliards de lignes sur 100 serveurs, sans la clé de partition Cassandra ne sait pas quels serveurs ont les lignes.
 Il faudrait interroger les 100 serveurs et lire toute la table, ce qui serait très lent et chargerait tout le cluster.
 Cassandra préfère refuser pour que chaque requête reste rapide. Une base SQL est en général sur un seul serveur, elle peut parcourir la table ou utiliser un index.
+
+## IV Modéliser à partir des requêtes
+
+### Question 12
+
+| Table | Clé de partition | Clustering | PRIMARY KEY |
+|---|---|---|---|
+| following | username | followed | ((username), followed) |
+| followers | username | follower | ((username), follower) |
+| shouts_by_user | username, month | shout_id (DESC) | ((username, month), shout_id) |
+
+### Question 13
+
+R1 :
+SELECT followed FROM following WHERE username = 'storm';
+
+R2 :
+SELECT count(*) FROM followers WHERE username = 'batman';
+
+R3 :
+SELECT toTimestamp(shout_id), body FROM shouts_by_user WHERE username = 'storm' AND month = '2026-12' LIMIT 20;
+
+R3 ne lit que le tiroir de décembre. Pour avoir 20 shouts, l'application doit refaire la requête avec le mois d'avant ('2026-11'), puis encore avant, jusqu'à en avoir 20.
+
+### Question 14
+
+Il faut deux écritures, une par table :
+
+INSERT INTO following (username, followed) VALUES ('etudiant_1', 'storm');
+
+INSERT INTO followers (username, follower) VALUES ('storm', 'etudiant_1');
+
+On garde deux tables car chacune répond à une question : following pour R1 et followers pour R2. Avec une seule table, une des deux questions n'aurait pas la clé de partition, et il n'y a pas de jointure.
+
+### Question 15
+
+Avec ((month), shout_id), tous les shouts du mois vont dans le même tiroir. Il devient énorme et toutes les écritures arrivent sur les mêmes nœuds.
+Avec ((username), shout_id), chaque compte a son tiroir, mais il grossit tous les mois sans jamais s'arrêter.
+Avec ((username, month), shout_id), il y a un tiroir par compte et par mois : les tiroirs restent petits et sont répartis sur tout le cluster.
+
+### Question 16
+
+Batman aurait un seul follower, et Cassandra n'afficherait pas d'erreur.
+Sans follower dans la clé, le tiroir batman ne contient qu'un seul dossier. Chaque nouveau follower écrase le précédent (upsert), donc il ne reste que le dernier écrit.

@@ -16,6 +16,22 @@ CREATE TABLE users (
 );
 
 -- 4.3 Les trois tables (R1, R2, R3)
--- CREATE TABLE following ( ... );
--- CREATE TABLE followers ( ... );
--- CREATE TABLE shouts_by_user ( ... ) WITH CLUSTERING ORDER BY ( ... );
+CREATE TABLE following (
+  username text,
+  followed text,
+  PRIMARY KEY ((username), followed)
+);
+
+CREATE TABLE followers (
+  username text,
+  follower text,
+  PRIMARY KEY ((username), follower)
+);
+
+CREATE TABLE shouts_by_user (
+  username text,
+  month    text,
+  shout_id timeuuid,
+  body     text,
+  PRIMARY KEY ((username, month), shout_id)
+) WITH CLUSTERING ORDER BY (shout_id DESC);
