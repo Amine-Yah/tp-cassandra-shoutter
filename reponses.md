@@ -39,3 +39,65 @@ Le token sert à choisir les nœuds qui gardent la ligne, ce qui répartit les c
 La clé de partition est username, et la clé primaire est aussi username.
 C'est la même colonne car la table n'a pas de clé de clustering : chaque tiroir contient un seul compte.
 Le pseudo suffit donc pour trouver les nœuds et pour désigner la ligne.
+
+## III. Les surprises de CQL
+
+### Question 4
+
+Prédiction : pas d'erreur, la ligne d'Alice est remplacée par celle de Bob.
+
+![Étape 3.1 : compte d'Alice](captures/03-insert-alice.png)
+
+![Étape 3.1 : même pseudo pour Bob](captures/03-insert-bob.png)
+
+On voit une seule ligne et il n'y a pas d'erreur.
+Le nom d'Alice est écrasé par Bob, mais publisher vaut toujours Master 1 : Bob n'a pas donné cette colonne, donc elle n'a pas été touchée.
+
+### Question 5
+
+C'est un upsert (UPDATE + INSERT) : si la ligne existe, l'INSERT la met à jour, sinon il la crée.
+
+### Question 6
+
+![Étape 3.2 : INSERT avec IF NOT EXISTS](captures/03-if-not-exists.png)
+
+Le résultat vaut False : le pseudo etudiant_1 existait déjà, donc l'INSERT n'a rien écrit. Chloé n'a pas pris le pseudo, il reste à Bob.
+
+### Question 7
+
+C'est une transaction légère (lightweight transaction, LWT). Elle utilise Paxos : les réplicas doivent se mettre d'accord avant d'écrire, ce qui demande plusieurs allers-retours et rend l'écriture beaucoup plus lente.
+Utile : la création d'un compte, pour qu'un pseudo ne soit pris qu'une fois.
+Inutile : publier un shout, car son shout_id (timeuuid) est toujours unique, ou suivre quelqu'un, car écrire deux fois la même ligne ne change rien.
+
+### Question 8
+
+En SQL, l'INSERT est refusé avec une erreur de clé primaire en double, et la ligne de Bob reste.
+C'est moins cher car un seul serveur vérifie dans son index si la clé existe. Avec Cassandra, il faut mettre d'accord plusieurs nœuds avec Paxos.
+
+### Question 9
+
+![Étape 3.3 : compte avec un TTL de 60 secondes](captures/03-ttl.png)
+
+Le TTL supprime automatiquement une donnée après un certain temps. Ici il passe de 60 à 34, puis la ligne disparaît.
+Pour le code SMS valable 10 minutes : USING TTL 600.
+Sans TTL, il faudrait stocker une date d'expiration, la vérifier à chaque lecture et lancer un script pour supprimer les vieux codes.
+Autre exemple : un lien de réinitialisation de mot de passe valable 1 heure (TTL 3600).
+
+### Question 10
+
+![Étape 3.4 : les quatre requêtes](captures/03-devine-si-ca-passe.png)
+
+| Numéro | Prédiction | Résultat | En SQL ? |
+|---|---|---|---|
+| 1 | oui | oui | oui |
+| 2 | non | non | oui |
+| 3 | non | non | oui |
+| 4 | non | non | oui |
+
+Car la règle est que Cassandra refuse une requête si le WHERE ne donne pas la clé de partition (username).
+
+### Question 11
+
+Avec des milliards de lignes sur 100 serveurs, sans la clé de partition Cassandra ne sait pas quels serveurs ont les lignes.
+Il faudrait interroger les 100 serveurs et lire toute la table, ce qui serait très lent et chargerait tout le cluster.
+Cassandra préfère refuser pour que chaque requête reste rapide. Une base SQL est en général sur un seul serveur, elle peut parcourir la table ou utiliser un index.
