@@ -162,9 +162,9 @@ Sans follower dans la clé, le tiroir batman ne contient qu'un seul dossier. Cha
 
 | Nœuds arrêtés | ONE | QUORUM | ALL |
 |---|---|---|---|
-| Aucun | | | |
-| cass3 | | | |
-| cass3 et cass2 | | | |
+| Aucun | oui | oui | oui |
+| cass3 | oui | oui | non |
+| cass3 et cass2 | oui | non | non |
 
 ### Question 17
 
@@ -184,7 +184,7 @@ Sans follower dans la clé, le tiroir batman ne contient qu'un seul dossier. Cha
 
 ![Étape 5.4 : lectures sans cass2 et cass3](captures/05-cass2-cass3-arretes.png)
 
-La lecture passe s'il reste assez de copies en marche : 1 pour ONE, 2 pour QUORUM, 3 pour ALL.
+Les résultats sont les mêmes que les prédictions. La lecture passe s'il reste assez de copies en marche : 1 pour ONE, 2 pour QUORUM, 3 pour ALL.
 En ONE avec deux nœuds arrêtés, on n'est pas sûr de lire la dernière valeur : le nœud qui répond a peut-être raté une écriture.
 
 ### Question 18
