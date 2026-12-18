@@ -112,6 +112,10 @@ Cassandra préfère refuser pour que chaque requête reste rapide. Une base SQL 
 | followers | username | follower | ((username), follower) |
 | shouts_by_user | username, month | shout_id (DESC) | ((username, month), shout_id) |
 
+![Étape 4.3 : les quatre tables](captures/04-describe-tables.png)
+
+![Étape 4.4 : chargement des données](captures/04-copy.png)
+
 ### Question 13
 
 R1 :
@@ -123,6 +127,10 @@ SELECT count(*) FROM followers WHERE username = 'batman';
 R3 :
 SELECT toTimestamp(shout_id), body FROM shouts_by_user WHERE username = 'storm' AND month = '2026-12' LIMIT 20;
 
+![Étape 4.5 : R1 et R2](captures/04-r1-r2.png)
+
+![Étape 4.5 : R3](captures/04-r3.png)
+
 R3 ne lit que le tiroir de décembre. Pour avoir 20 shouts, l'application doit refaire la requête avec le mois d'avant ('2026-11'), puis encore avant, jusqu'à en avoir 20.
 
 ### Question 14
@@ -132,6 +140,8 @@ Il faut deux écritures, une par table :
 INSERT INTO following (username, followed) VALUES ('etudiant_1', 'storm');
 
 INSERT INTO followers (username, follower) VALUES ('storm', 'etudiant_1');
+
+![Étape 4.6 : etudiant_1 suit storm](captures/04-suivre-storm.png)
 
 On garde deux tables car chacune répond à une question : following pour R1 et followers pour R2. Avec une seule table, une des deux questions n'aurait pas la clé de partition, et il n'y a pas de jointure.
 
@@ -145,3 +155,72 @@ Avec ((username, month), shout_id), il y a un tiroir par compte et par mois : le
 
 Batman aurait un seul follower, et Cassandra n'afficherait pas d'erreur.
 Sans follower dans la clé, le tiroir batman ne contient qu'un seul dossier. Chaque nouveau follower écrase le précédent (upsert), donc il ne reste que le dernier écrit.
+
+## V Arrêter des serveurs
+
+### Prédictions
+
+| Nœuds arrêtés | ONE | QUORUM | ALL |
+|---|---|---|---|
+| Aucun | | | |
+| cass3 | | | |
+| cass3 et cass2 | | | |
+
+### Question 17
+
+| Nœuds arrêtés | ONE | QUORUM | ALL |
+|---|---|---|---|
+| Aucun | oui | oui | oui |
+| cass3 | oui | oui | non |
+| cass3 et cass2 | oui | non | non |
+
+![Étape 5.2 : aucun nœud arrêté](captures/05-aucun-arret.png)
+
+![Étape 5.3 : cass3 est DN](captures/05-status-cass3.png)
+
+![Étape 5.3 : lectures sans cass3](captures/05-cass3-arrete.png)
+
+![Étape 5.4 : cass2 et cass3 sont DN](captures/05-status-cass2-cass3.png)
+
+![Étape 5.4 : lectures sans cass2 et cass3](captures/05-cass2-cass3-arretes.png)
+
+La lecture passe s'il reste assez de copies en marche : 1 pour ONE, 2 pour QUORUM, 3 pour ALL.
+En ONE avec deux nœuds arrêtés, on n'est pas sûr de lire la dernière valeur : le nœud qui répond a peut-être raté une écriture.
+
+### Question 18
+
+![Étape 5.5 : écritures pendant la panne](captures/05-ecritures-panne.png)
+
+L'écriture simple réussit, car en ONE un seul nœud suffit.
+L'inscription échoue : avec IF NOT EXISTS, une majorité de copies (2 sur 3) doit se mettre d'accord, même en ONE. L'erreur parle du niveau SERIAL, avec 2 copies demandées et 1 seule en marche.
+
+![Étape 5.6 : les trois nœuds relancés](captures/05-noeuds-relances.png)
+
+### Question 19
+
+(a) ONE : le fil doit s'afficher vite, et ce n'est pas grave s'il manque un shout pendant un moment.
+(b) QUORUM : il ne faut pas accepter l'ancien mot de passe. La lecture seule ne suffit pas, il faut aussi écrire en QUORUM. Comme 2 + 2 > 3, au moins une copie lue a la dernière valeur.
+(c) ONE : un nombre de j'aime un peu en retard ne gêne personne.
+
+## VI Pour les binômes rapides
+
+### 6.1 Chercher par éditeur
+
+CREATE INDEX users_publisher_idx ON users (publisher) USING 'sai';
+
+![Étape 6.1 : recherche par éditeur avec un index SAI](captures/06-index-sai.png)
+
+La requête 2 passe maintenant sans ALLOW FILTERING : il y a 269 comptes Marvel Comics.
+Ce n'est pas une bonne solution si la requête est très fréquente, car sans la clé de partition il faut interroger plusieurs nœuds. Il vaut mieux créer une table rangée par éditeur.
+
+### 6.2 Aucun maître
+
+![Étape 6.2 : lecture depuis cass2 sans cass1](captures/06-sans-cass1.png)
+
+On lit batman depuis cass2 alors que cass1 est arrêté. Cela prouve qu'il n'y a pas de maître : chaque nœud peut répondre aux requêtes.
+
+### 6.3 Voir les classeurs
+
+![Étape 6.3 : fichiers avant et après un ajout](captures/06-classeurs.png)
+
+Après l'ajout d'un compte et un nouveau flush, il y a un fichier de plus (nb-2-big-Data.db). L'ancien est toujours là : Cassandra ne modifie pas ses fichiers, il en écrit un nouveau.

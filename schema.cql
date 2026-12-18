@@ -35,3 +35,6 @@ CREATE TABLE shouts_by_user (
   body     text,
   PRIMARY KEY ((username, month), shout_id)
 ) WITH CLUSTERING ORDER BY (shout_id DESC);
+
+-- 6.1 Index SAI pour chercher par éditeur
+CREATE INDEX users_publisher_idx ON users (publisher) USING 'sai';
